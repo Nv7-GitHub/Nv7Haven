@@ -2,29 +2,42 @@ package base
 
 import (
 	"log"
+	"sync"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
 	"github.com/Nv7-Github/sevcord/v2"
 )
 
 func (b *Base) getMem(c sevcord.Ctx) *types.ServerMem {
+	return b.getGuildMem(c.Guild())
+}
+
+func (b *Base) getGuildMem(guild string) *types.ServerMem {
 	b.lock.RLock()
-	v, exists := b.mem[c.Guild()]
+	v, exists := b.mem[guild]
 	b.lock.RUnlock()
 	if exists {
 		return v
 	}
 
+	b.lock.Lock()
+	defer b.lock.Unlock()
+	v, exists = b.mem[guild]
+	if exists { // Made while waiting for lock
+		return v
+	}
 	v = &types.ServerMem{
 		CombCache:        make(map[string]types.CombCache),
 		CommandStatsTODO: make(map[string]int),
 	}
 
-	b.lock.Lock()
-	b.mem[c.Guild()] = v
-	b.lock.Unlock()
-
+	b.mem[guild] = v
 	return v
+}
+
+// CreateLock gets the lock for changing the combos & trees of a guild
+func (b *Base) CreateLock(guild string) *sync.Mutex {
+	return &b.getGuildMem(guild).CreateLock
 }
 
 func (b *Base) SaveCombCache(c sevcord.Ctx, comb types.CombCache) {

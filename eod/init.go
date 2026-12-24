@@ -291,10 +291,17 @@ func (b *Bot) Init() {
 		sevcord.NewOption("distinct", "Whether the elements in the idea should be distinct!", sevcord.OptionKindBool, false),
 	))
 	b.s.AddButtonHandler("randcombo", b.elements.IdeaHandler)
-	b.s.RegisterSlashCommand(sevcord.NewSlashCommand("uncheese", "Delete the lowest tree size combo for elements!", b.elements.Uncheese, sevcord.NewOption("query", "A query to select the elements from!", sevcord.OptionKindString, true).
-		AutoComplete(b.queries.Autocomplete)).
+	b.s.RegisterSlashCommand(sevcord.NewSlashCommandGroup("delete", "Delete things!",
+		sevcord.NewSlashCommand("combo",
+			"Delete a combo of an element!",
+			b.pages.DeleteCombo,
+			sevcord.NewOption("element", "The element to delete a combo of!", sevcord.OptionKindInt, true).
+				AutoComplete(b.elements.Autocomplete),
+		),
+	).
 		RequirePermissions(discordgo.PermissionManageServer))
-	b.s.AddButtonHandler("uncheese", b.elements.UncheeseHandler)
+	b.s.AddButtonHandler("deletecombo", b.pages.DeleteComboHandler)
+	b.s.AddSelectHandler("deletecombo", b.elements.DeleteComboHandler)
 	b.s.RegisterSlashCommand(sevcord.NewSlashCommand(
 		"ping",
 		"Check the server ping!",
