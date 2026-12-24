@@ -6,13 +6,7 @@ import (
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
 )
 
-func (p *Polls) elemImageSuccess(po *types.Poll, newsFunc func(string)) error {
-	// Update image
-	_, err := p.db.Exec(`UPDATE elements SET image=$1, imager=$2 WHERE id=$3 AND guild=$4`, po.Data["new"], po.Creator, int(po.Data["elem"].(float64)), po.Guild)
-	if err != nil {
-		return err
-	}
-
+func (p *Polls) elemImageSuccess(po *types.Poll, newsFunc func(string, string) string) error {
 	// Get name
 	name, err := p.base.GetName(po.Guild, int(po.Data["elem"].(float64)))
 	if err != nil {
@@ -24,7 +18,13 @@ func (p *Polls) elemImageSuccess(po *types.Poll, newsFunc func(string)) error {
 	if po.Data["old"] == "" {
 		word = "Added"
 	}
-	newsFunc(fmt.Sprintf("📸 %s Image - **%s** %s (%s)", word, name, p.pollContextMsg(po), po.Data["new"]))
+	image := newsFunc(fmt.Sprintf("📸 %s Image - **%s** %s", word, name, p.pollContextMsg(po)), po.Data["new"].(string))
+
+	// Update image
+	_, err = p.db.Exec(`UPDATE elements SET image=$1, imager=$2 WHERE id=$3 AND guild=$4`, image, po.Creator, int(po.Data["elem"].(float64)), po.Guild)
+	if err != nil {
+		return err
+	}
 
 	return nil
 }

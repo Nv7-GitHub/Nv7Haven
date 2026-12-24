@@ -30,6 +30,10 @@ func (b *Base) getMem(c sevcord.Ctx) *types.ServerMem {
 func (b *Base) SaveCombCache(c sevcord.Ctx, comb types.CombCache) {
 	mem := b.getMem(c)
 	mem.Lock()
+	comb.Last = comb.Result
+	if comb.Result == -1 {
+		comb.Last = mem.CombCache[c.Author().User.ID].Last
+	}
 	mem.CombCache[c.Author().User.ID] = comb
 	mem.Unlock()
 }

@@ -1,13 +1,13 @@
 package eod
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Nv7-Github/Nv7Haven/eod/base"
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
 	"github.com/Nv7-Github/sevcord/v2"
 	"github.com/dustin/go-humanize"
@@ -18,6 +18,14 @@ var seps = []string{
 	"+",
 	",",
 	"plus",
+}
+
+// Used when message starts with *, doesn't split names like "surplus"
+var multSeps = []string{
+	"\n",
+	"+",
+	",",
+	" plus ",
 }
 
 func (b *Bot) PingCmd(c sevcord.Ctx, opts []any) {
@@ -412,15 +420,13 @@ func (b *Bot) textCommandHandler(c sevcord.Ctx, name string, content string) {
 				c.Respond(sevcord.NewMessage("Use `!image <element name>` or `!image [element/category/query] <element/category/query name>`! " + types.RedCircle))
 				return
 			}
-			var id int
-			err := b.db.QueryRow("SELECT id FROM elements WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(content), c.Guild()).Scan(&id)
-			if err != nil {
-				b.base.Error(c, err, "Element **"+content+"** doesn't exist!")
+			id, ok := b.getElementId(c, content)
+			if !ok {
 				return
 			}
 
 			// Command
-			b.elements.ImageCmd(c, id, image)
+			b.elements.ImageCmd(c, int(id), image)
 			return
 		}
 		// Run command
@@ -445,15 +451,13 @@ func (b *Bot) textCommandHandler(c sevcord.Ctx, name string, content string) {
 		default:
 			// Assume imaging multi-word element
 			// Get ID
-			var id int
-			err := b.db.QueryRow("SELECT id FROM elements WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(content), c.Guild()).Scan(&id)
-			if err != nil {
-				b.base.Error(c, err, "Element **"+content+"** doesn't exist!")
+			id, ok := b.getElementId(c, content)
+			if !ok {
 				return
 			}
 
 			// Command
-			b.elements.ImageCmd(c, id, image)
+			b.elements.ImageCmd(c, int(id), image)
 			return
 		}
 	}
@@ -481,17 +485,6 @@ func (b *Bot) messageHandler(c sevcord.Ctx, content string) {
 			return
 		}
 
-		comb, ok := b.base.GetCombCache(c)
-		if !ok.Ok {
-			c.Respond(ok.Response())
-			return
-		}
-		name, err := b.base.GetName(c.Guild(), comb.Result)
-		if err != nil {
-			b.base.Error(c, err)
-			return
-		}
-
 		// Get parts
 		parts := []string{content[1:]}
 		for _, sep := range seps {
@@ -501,7 +494,7 @@ func (b *Bot) messageHandler(c sevcord.Ctx, content string) {
 			}
 		}
 
-		b.elements.Combine(c, append([]string{name}, parts...))
+		b.elements.Combine(c, append([]string{"#last"}, parts...))
 		return
 	}
 	if strings.HasPrefix(content, "!") {
@@ -540,50 +533,28 @@ func (b *Bot) messageHandler(c sevcord.Ctx, content string) {
 			return
 		}
 
-		parts := strings.SplitN(content[1:], " ", 2)
-		cnt, err := strconv.Atoi(parts[0])
-		if err != nil {
+		// Check for multiple elements
+		for _, sep := range multSeps {
+			if strings.Contains(content, sep) && !strings.HasSuffix(content, sep) { // Can be part of name (ex. C++)
+				elems := strings.Split(content, sep)
+				b.elements.Combine(c, elems)
+				return
+			}
+		}
+
+		// Repeat prev
+		_, err := strconv.Atoi(strings.TrimSpace(content[1:]))
+		if err == nil {
+			content += " #last"
+		}
+
+		_, _, ok := base.SplitMultiplier(content)
+		if !ok {
 			c.Respond(sevcord.NewMessage("Invalid number of repeats! " + types.RedCircle))
 			return
 		}
-		if cnt > types.MaxComboLength {
-			c.Respond(sevcord.NewMessage(fmt.Sprintf("You can only combine up to %d elements! "+types.RedCircle, types.MaxComboLength)))
-			return
-		}
-		if cnt < 2 {
-			c.Respond(sevcord.NewMessage("You need to combine at least 2 elements! " + types.RedCircle))
-			return
-		}
-		if len(parts) == 2 {
-			inps := make([]string, 0, cnt)
-			for i := 0; i < cnt; i++ {
-				inps = append(inps, strings.TrimSpace(parts[1]))
-			}
-			b.elements.Combine(c, inps)
-			return
-		} else {
-			// Get prev
-			comb, ok := b.base.GetCombCache(c)
-			if !ok.Ok {
-				c.Respond(ok.Response())
-				return
-			}
-			if comb.Result == -1 {
-				c.Respond(sevcord.NewMessage("You haven't combined anything! " + types.RedCircle))
-				return
-			}
-			name, err := b.base.GetName(c.Guild(), comb.Result)
-			if err != nil {
-				b.base.Error(c, err)
-				return
-			}
-			new := make([]string, 0, cnt)
-			for i := 0; i < cnt; i++ {
-				new = append(new, name)
-			}
-			b.elements.Combine(c, new)
-			return
-		}
+		b.elements.Combine(c, []string{content})
+		return
 	}
 	for _, sep := range seps {
 		if strings.Contains(content, sep) {

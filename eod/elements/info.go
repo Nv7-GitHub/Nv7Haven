@@ -18,10 +18,15 @@ func (e *Elements) InfoSlashCmd(c sevcord.Ctx, opts []any) {
 
 func (e *Elements) InfoSlashCmdName(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
+	val, res := e.base.ResolveName(c, opts[0].(string))
+	if !res.Ok {
+		c.Respond(res.Response())
+		return
+	}
 	var id int
-	err := e.db.QueryRow("SELECT id FROM elements WHERE guild=$1 AND LOWER(name)=$2", c.Guild(), strings.ToLower(opts[0].(string))).Scan(&id)
+	err := e.db.QueryRow("SELECT id FROM elements WHERE guild=$1 AND LOWER(name)=$2", c.Guild(), strings.ToLower(val)).Scan(&id)
 	if err != nil {
-		e.base.Error(c, err, "Element **"+opts[0].(string)+"** doesn't exist!")
+		e.base.Error(c, err, "Element **"+val+"** doesn't exist!")
 		return
 	}
 	e.Info(c, id)

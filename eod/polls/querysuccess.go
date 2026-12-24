@@ -42,19 +42,19 @@ func (p *Polls) queryDeleteSuccess(po *types.Poll, news func(string)) error {
 	return nil
 }
 
-func (p *Polls) queryImageSuccess(po *types.Poll, newsFunc func(string)) error {
-	// Update image
-	_, err := p.db.Exec(`UPDATE queries SET image=$1, imager=$2 WHERE name=$3 AND guild=$4`, po.Data["new"], po.Creator, po.Data["query"], po.Guild)
-	if err != nil {
-		return err
-	}
-
+func (p *Polls) queryImageSuccess(po *types.Poll, newsFunc func(string, string) string) error {
 	// News
 	word := "Changed"
 	if po.Data["old"] == "" {
 		word = "Added"
 	}
-	newsFunc(fmt.Sprintf("📸 %s Query Image - **%s** %s (%s)", word, po.Data["query"].(string), p.pollContextMsg(po), po.Data["new"]))
+	image := newsFunc(fmt.Sprintf("📸 %s Query Image - **%s** %s", word, po.Data["query"].(string), p.pollContextMsg(po)), po.Data["new"].(string))
+
+	// Update image
+	_, err := p.db.Exec(`UPDATE queries SET image=$1, imager=$2 WHERE name=$3 AND guild=$4`, image, po.Creator, po.Data["query"], po.Guild)
+	if err != nil {
+		return err
+	}
 
 	return nil
 }

@@ -14,6 +14,14 @@ import (
 func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 
+	// Shortcuts
+	val, ok := e.base.ResolveName(c, opts[0].(string))
+	if !ok.Ok {
+		c.Respond(ok.Response())
+		return
+	}
+	opts[0] = val
+
 	// Autocapitalization
 	autocap := false
 	if strings.ToLower(opts[0].(string)) == opts[0].(string) { // Autocapitalize if all lowercase
@@ -68,6 +76,11 @@ func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 		idV, ok = base.CheckName(idV.(string))
 		if !ok.Ok {
 			c.Respond(ok.Response())
+			return
+		}
+		_, _, mult := base.SplitMultiplier(idV.(string))
+		if mult {
+			c.Respond(sevcord.NewMessage("A name may not start with a multiplier! " + types.RedCircle))
 			return
 		}
 	} else {
