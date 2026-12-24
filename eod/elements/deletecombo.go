@@ -9,6 +9,8 @@ import (
 	"github.com/Nv7-Github/sevcord/v2"
 )
 
+const maxComboLength = 1000
+
 // Format: user|elem
 func (e *Elements) DeleteComboHandler(c sevcord.Ctx, params string, opts []string) {
 	c.Acknowledge()
@@ -24,18 +26,25 @@ func (e *Elements) DeleteComboHandler(c sevcord.Ctx, params string, opts []strin
 		return
 	}
 
-	// Delete
-	els, res := e.polls.DeleteCombo(id, opts[0], c.Guild())
-	if !res.Ok {
-		c.Respond(res.Response())
+	// Respond first, since updating trees can take longer than Discord waits
+	err = c.Respond(sevcord.NewMessage("Deleting combo... 🗑️"))
+	if err != nil {
 		return
 	}
 
-	// Respond
-	names, err := e.base.GetNames(append(util.Map(els, func(a int32) int { return int(a) }), id), c.Guild())
-	if err != nil {
-		e.base.Error(c, err)
+	// Delete
+	els, res := e.polls.DeleteCombo(id, opts[0], c.Guild())
+	if !res.Ok {
+		c.Dg().ChannelMessageSendComplex(c.Channel(), res.Response().Dg())
 		return
 	}
-	c.Respond(sevcord.NewMessage("Deleted combo **" + strings.Join(names[:len(els)], " + ") + " = " + names[len(els)] + "**! 🗑️"))
+
+	// Send result
+	names, err := e.base.GetNames(append(util.Map(els, func(a int32) int { return int(a) }), id), c.Guild())
+	if err != nil {
+		res = types.Error(err)
+		c.Dg().ChannelMessageSendComplex(c.Channel(), res.Response().Dg())
+		return
+	}
+	c.Dg().ChannelMessageSend(c.Channel(), "Deleted combo **"+util.Shorten(strings.Join(names[:len(els)], " + "), maxComboLength)+" = "+names[len(els)]+"**! 🗑️")
 }

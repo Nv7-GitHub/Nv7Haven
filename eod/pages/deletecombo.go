@@ -15,11 +15,10 @@ import (
 
 const deleteComboLength = 10
 const maxOptionLength = 100
+const maxComboLength = 300 // So that a page fits in an embed
 
 // Params: prevnext|user|elem|page
 func (p *Pages) DeleteComboHandler(c sevcord.Ctx, params string) {
-	c.Acknowledge()
-
 	parts := strings.Split(params, "|")
 	if c.Author().User.ID != parts[1] {
 		c.Respond(sevcord.NewMessage("You are not authorized! " + types.RedCircle))
@@ -62,6 +61,7 @@ func (p *Pages) DeleteComboHandler(c sevcord.Ctx, params string) {
 	sel := sevcord.NewSelect("Select a combo to delete", "deletecombo", fmt.Sprintf("%s|%d", parts[1], elem))
 	for i := start; i < end; i++ {
 		name := strings.Join(util.Map(combos[i].Els, func(a int32) string { return names[int(a)] }), " + ")
+		name = util.Shorten(name, maxComboLength)
 		if name == "" {
 			name = "No elements"
 		}
@@ -72,16 +72,12 @@ func (p *Pages) DeleteComboHandler(c sevcord.Ctx, params string) {
 		fmt.Fprintf(desc, "%d. %s\n", i+1, name)
 
 		// Add option
-		label := []rune(fmt.Sprintf("%d. %s", i+1, name))
-		if len(label) > maxOptionLength {
-			label = append(label[:maxOptionLength-1], '…')
-		}
 		val, err := combos[i].Els.Value()
 		if err != nil {
 			p.base.Error(c, err)
 			return
 		}
-		sel.Option(sevcord.NewSelectOption(string(label), "", fmt.Sprintf("%x", md5.Sum([]byte(val.(string))))))
+		sel.Option(sevcord.NewSelectOption(util.Shorten(fmt.Sprintf("%d. %s", i+1, name), maxOptionLength), "", fmt.Sprintf("%x", md5.Sum([]byte(val.(string))))))
 	}
 	for i := start; i < end; i++ {
 		if !deletable[i] {

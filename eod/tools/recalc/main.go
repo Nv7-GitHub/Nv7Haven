@@ -211,17 +211,16 @@ func RecalcGuild(guild string, db *sqlx.DB) {
 	AverageTreeSize(elements)
 
 	// Add elements to update table
-	BulkInsert(`INSERT INTO elements_update (id, guild, parents, treesize) VALUES (:id, :guild, :parents, :treesize)`, elements, db)
+	err = BulkInsert(`INSERT INTO elements_update (id, guild, parents, treesize) VALUES (:id, :guild, :parents, :treesize)`, elements, db)
 	handle(err)
 	TimingPrint("Added elements to update table")
 }
 
 // From https://github.com/jmoiron/sqlx/issues/552
-func BulkInsert(insertQuery string, myStructs []Element, db *sqlx.DB) {
+func BulkInsert(insertQuery string, myStructs []Element, db *sqlx.DB) error {
 	tx, err := db.Beginx()
 	if err != nil {
-		log.Printf("Couldn't begin transaction %+v", err)
-		return
+		return err
 	}
 
 	// The number of placeholders allowed in a query is capped at 2^16, therefore,
@@ -239,20 +238,11 @@ func BulkInsert(insertQuery string, myStructs []Element, db *sqlx.DB) {
 			if e != nil {
 				log.Printf("Couldn't rollback %+v", e)
 			}
-			log.Printf("Couldn't insert batch %+v", err)
-			return
+			return err
 		}
 	}
 
-	err = tx.Commit()
-	if err != nil {
-		e := tx.Rollback()
-		if e != nil {
-			log.Printf("Couldn't rollback %+v", err)
-		}
-		log.Printf("Couldn't commit %+v", err)
-		return
-	}
+	return tx.Commit()
 }
 func Min(a, b int) int {
 	if a <= b {

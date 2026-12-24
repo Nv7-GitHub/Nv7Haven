@@ -685,23 +685,73 @@ theorem check_layer (v : Valid S C p L) {e} (he : Der S C e) (hs : ¬ S e) (hne 
   exact (v.layer e he).2 _ (.step ⟨p e, e⟩ hc rfl fun x h =>
     ((v.layer x (hx x h).1).1.mono (hm x h)))
 
-/-- What `layer`/`comboLayer` in CheckCombo return (when finite): max over the stored parents + 1 -/
-inductive CheckLayer (S : α → Prop) (p : α → List α) : α → Nat → Prop
-  | start {e} : S e → CheckLayer S p e 0
-  | step {e y n} (f : α → Nat) : ¬ S e → y ∈ p e → CheckLayer S p y n →
-      (∀ x ∈ p e, CheckLayer S p x (f x)) → (∀ x ∈ p e, f x ≤ n) → CheckLayer S p e (n+1)
+/-- What `layer` in CheckCombo returns when it isn't `noLayer`: max over the stored parents + 1.
+Parents that aren't a combo are ignored -/
+inductive CheckLayer (S : α → Prop) (C : Combo α → Prop) (p : α → List α) : α → Nat → Prop
+  | start {e} : S e → CheckLayer S C p e 0
+  | step {e y n} (f : α → Nat) : ¬ S e → C ⟨p e, e⟩ → y ∈ p e → CheckLayer S C p y n →
+      (∀ x ∈ p e, CheckLayer S C p x (f x)) → (∀ x ∈ p e, f x ≤ n) → CheckLayer S C p e (n+1)
 
-theorem checkLayer_eq (v : Valid S C p L) {e n} (h : CheckLayer S p e n) : Der S C e → L e = n := by
+/-- Never says an element that can't be made has a layer -/
+theorem checkLayer_der {e n} (h : CheckLayer S C p e n) : Der S C e := by
+  suffices D S C n e from ⟨n, this⟩
   induction h with
-  | start hs => intro he; exact Nat.le_zero.mp ((v.layer _ he).2 0 (.start hs))
-  | @step e y n f hs hy _ _ hle ihy ihx =>
-    intro he
-    obtain ⟨hc, hx⟩ := v.combo e he hs
-    have hyn := ihy (hx y hy).1
-    have hlt := (hx y hy).2
+  | start hs => exact .start hs
+  | @step e y n f _ hc _ _ _ hle _ ihx => exact .step ⟨p e, e⟩ hc rfl fun x hx => (ihx x hx).mono (hle x hx)
+
+theorem checkLayer_eq (v : Valid S C p L) {e n} (h : CheckLayer S C p e n) : L e = n := by
+  induction h with
+  | start hs => exact Nat.le_zero.mp ((v.layer _ ⟨0, .start hs⟩).2 0 (.start hs))
+  | @step e y n f hs hc hy hyn hx hle ihy ihx =>
+    have he : Der S C e := checkLayer_der (.step f hs hc hy hyn hx hle)
+    have hlt := ((v.combo e he hs).2 y hy).2
     refine Nat.le_antisymm ?_ (by omega)
-    refine (v.layer e he).2 _ (.step ⟨p e, e⟩ hc rfl fun x h => ?_)
-    exact ((v.layer x (hx x h).1).1).mono (ihx x h (hx x h).1 ▸ hle x h)
+    exact (v.layer e he).2 _ (.step ⟨p e, e⟩ hc rfl fun x h =>
+      ((v.layer x (checkLayer_der (hx x h))).1).mono (ihx x h ▸ hle x h))
+
+theorem max_exists (L : α → Nat) : ∀ l : List α, l ≠ [] → ∃ y ∈ l, ∀ x ∈ l, L x ≤ L y := by
+  intro l
+  induction l with
+  | nil => exact fun h => absurd rfl h
+  | cons a l ih =>
+    intro _
+    by_cases hl : l = []
+    · subst hl; exact ⟨a, by simp, by simp⟩
+    · obtain ⟨y, hy, hm⟩ := ih hl
+      by_cases hay : L a ≤ L y
+      · exact ⟨y, by simp [hy], fun x h => by
+          rcases List.mem_cons.mp h with rfl | h
+          · exact hay
+          · exact hm x h⟩
+      · exact ⟨a, by simp, fun x h => by
+          rcases List.mem_cons.mp h with rfl | h
+          · exact Nat.le_refl _
+          · have := hm x h; omega⟩
+
+/-- Everything that can be made gets its layer, so no layer means it can't be made -/
+theorem checkLayer_all (hne : ∀ c, C c → c.els ≠ []) (v : Valid S C p L) :
+    ∀ n e, Der S C e → L e ≤ n → CheckLayer S C p e (L e) := by
+  intro n
+  induction n with
+  | zero =>
+    intro e he h
+    by_cases hs : S e
+    · have : L e = 0 := by omega
+      rw [this]; exact .start hs
+    · obtain ⟨hc, hx⟩ := v.combo e he hs
+      obtain ⟨y, hy, _⟩ := max_exists L (p e) (hne _ hc)
+      have := (hx y hy).2
+      omega
+  | succ n ih =>
+    intro e he h
+    by_cases hs : S e
+    · rw [checkLayer_eq v (.start hs)]; exact .start hs
+    · obtain ⟨hc, hx⟩ := v.combo e he hs
+      obtain ⟨y, hy, hm⟩ := max_exists L (p e) (hne _ hc)
+      have hall : ∀ x ∈ p e, CheckLayer S C p x (L x) := fun x h1 =>
+        ih x (hx x h1).1 (by have := (hx x h1).2; omega)
+      have hl := CheckLayer.step L hs hc hy (hall y hy) hall hm
+      rw [checkLayer_eq v hl]; exact hl
 
 /-! ## The whole system, including rows of elements that can't be made -/
 
@@ -724,25 +774,6 @@ theorem goodW_worse (c : Combo α) (g : GoodW S E C p ts)
     · obtain ⟨y, hy, hle⟩ := h L v
       exact insert_check c v hr hy hle
   exact ⟨fun e ⟨n, hn⟩ => g.made e ⟨n, (insert_layers c hc).mp hn⟩, g.closed, ⟨L, insert_valid c v hc⟩, g.size⟩
-
-theorem max_exists (L : α → Nat) : ∀ l : List α, l ≠ [] → ∃ y ∈ l, ∀ x ∈ l, L x ≤ L y := by
-  intro l
-  induction l with
-  | nil => exact fun h => absurd rfl h
-  | cons a l ih =>
-    intro _
-    by_cases hl : l = []
-    · subst hl; exact ⟨a, by simp, by simp⟩
-    · obtain ⟨y, hy, hm⟩ := ih hl
-      by_cases hay : L a ≤ L y
-      · exact ⟨y, by simp [hy], fun x h => by
-          rcases List.mem_cons.mp h with rfl | h
-          · exact hay
-          · exact hm x h⟩
-      · exact ⟨a, by simp, fun x h => by
-          rcases List.mem_cons.mp h with rfl | h
-          · exact Nat.le_refl _
-          · have := hm x h; omega⟩
 
 /-- elemCreate, new element: insert it with the combo as parents & 1 + the size of the combo's trees -/
 theorem goodW_new [DecidableEq α] (c : Combo α) (g : GoodW S E C p ts) (hnew : ¬ E c.res)
@@ -850,13 +881,12 @@ inductive Step [DecidableEq α] (S : α → Prop) : DB α → DB α → Prop
       Count (fun y => ∃ x ∈ c.els, Reach d.p x y) n →
       Step S d ⟨fun e => d.E e ∨ e = c.res, fun k => d.C k ∨ k = c,
         fun e => if e = c.res then c.els else d.p e, fun e => if e = c.res then n+1 else d.ts e⟩
-  /-- elemCreate, combo can't be made -/
+  /-- elemCreate, CheckCombo is false since something in the combo has no layer -/
   | cantMake {d : DB α} (c : Combo α) : d.E c.res → c.els ≠ [] → (∀ x ∈ c.els, d.E x) →
-      (∃ x ∈ c.els, ¬ Der S d.C x) → Step S d { d with C := fun k => d.C k ∨ k = c }
-  /-- elemCreate, CheckCombo is false. `m` = highest layer in the combo, `curr` = layer of the result -/
+      (∃ x ∈ c.els, ∀ n, ¬ CheckLayer S d.C d.p x n) → Step S d { d with C := fun k => d.C k ∨ k = c }
+  /-- elemCreate, CheckCombo is false since it isn't less layers. `m` = highest layer in the combo, `curr` = layer of the result -/
   | notBetter {d : DB α} (c : Combo α) {curr m : Nat} {y : α} : d.E c.res → c.els ≠ [] → (∀ x ∈ c.els, d.E x) →
-      Der S d.C c.res → (∀ x ∈ c.els, Der S d.C x) → y ∈ c.els →
-      CheckLayer S d.p c.res curr → CheckLayer S d.p y m → curr ≤ m + 1 →
+      y ∈ c.els → CheckLayer S d.C d.p c.res curr → CheckLayer S d.C d.p y m → curr ≤ m + 1 →
       Step S d { d with C := fun k => d.C k ∨ k = c }
   /-- elemCreate, CheckCombo is true (true for any result of CheckCombo) -/
   | better {d : DB α} (c : Combo α) {p' : α → List α} {ts' : α → Nat} :
@@ -867,6 +897,27 @@ inductive Step [DecidableEq α] (S : α → Prop) : DB α → DB α → Prop
   | delete {d : DB α} (c : Combo α) {p' : α → List α} {ts' : α → Nat} :
       Der S (fun k => d.C k ∧ k ≠ c) c.res → Recalc S d.E (fun k => d.C k ∧ k ≠ c) d.p p' ts' →
       Step S d ⟨d.E, fun k => d.C k ∧ k ≠ c, p', ts'⟩
+
+/-- When CheckCombo isn't true, it's always `cantMake` or `notBetter`, whatever the stored parents are:
+if the result has no layer but the combo does then the combo has fewer layers -/
+theorem check_covers {d : DB α} (c : Combo α) (hc : c.els ≠ []) :
+    (∃ x ∈ c.els, ∀ n, ¬ CheckLayer S d.C d.p x n) ∨
+    ∃ f : α → Nat, (∀ x ∈ c.els, CheckLayer S d.C d.p x (f x)) ∧ ∃ y ∈ c.els, (∀ x ∈ c.els, f x ≤ f y) ∧
+      ((∃ curr, CheckLayer S d.C d.p c.res curr ∧ curr ≤ f y + 1) ∨
+       (∀ curr, CheckLayer S d.C d.p c.res curr → f y + 1 < curr)) := by
+  by_cases h : ∃ x ∈ c.els, ∀ n, ¬ CheckLayer S d.C d.p x n
+  · exact .inl h
+  · have hall : ∀ x, ∃ n, x ∈ c.els → CheckLayer S d.C d.p x n := fun x =>
+      Classical.byContradiction fun hn => by
+        by_cases hx : x ∈ c.els
+        · exact h ⟨x, hx, fun n hl => hn ⟨n, fun _ => hl⟩⟩
+        · exact hn ⟨0, fun h => absurd h hx⟩
+    refine .inr ⟨fun x => Classical.choose (hall x), fun x hx => Classical.choose_spec (hall x) hx, ?_⟩
+    obtain ⟨y, hy, hm⟩ := max_exists (fun x => Classical.choose (hall x)) c.els hc
+    refine ⟨y, hy, hm, ?_⟩
+    by_cases hb : ∃ curr, CheckLayer S d.C d.p c.res curr ∧ curr ≤ Classical.choose (hall y) + 1
+    · exact .inl hb
+    · exact .inr fun curr h => Nat.lt_of_not_le fun hle => hb ⟨curr, h, hle⟩
 
 inductive Steps [DecidableEq α] (S : α → Prop) : DB α → DB α → Prop
   | none {d} : Steps S d d
@@ -890,12 +941,13 @@ theorem step_ok [DecidableEq α] {a b : DB α} (h : Ok S a) (hs : Step S a b) : 
       · exact ⟨.inr rfl, fun x hx => .inl (hels x hx)⟩
     · exact fun k hk => hk.elim (fun hk => hne k hk) fun hk => hk ▸ hc
   | cantMake c hr hc hels hx =>
-    refine ⟨goodW_worse c g (.inl hx), hS, ?_, ?_⟩
+    obtain ⟨x, hx, hn⟩ := hx
+    refine ⟨goodW_worse c g (.inl ⟨x, hx, fun h => hn _ (checkLayer_all hne v _ x h (Nat.le_refl _))⟩), hS, ?_, ?_⟩
     · exact fun k hk => hk.elim (fun hk => hrows k hk) fun hk => (by subst hk; exact ⟨hr, hels⟩)
     · exact fun k hk => hk.elim (fun hk => hne k hk) fun hk => hk ▸ hc
-  | @notBetter c curr m y hr hc hels hdr hd hy h1 h2 hle =>
-    refine ⟨goodW_worse c g (.inr ⟨hdr, fun L v => ⟨y, hy, ?_⟩⟩), hS, ?_, ?_⟩
-    · rw [checkLayer_eq v h1 hdr, checkLayer_eq v h2 (hd y hy)]; exact hle
+  | @notBetter c curr m y hr hc hels hy h1 h2 hle =>
+    refine ⟨goodW_worse c g (.inr ⟨checkLayer_der h1, fun L v => ⟨y, hy, ?_⟩⟩), hS, ?_, ?_⟩
+    · rw [checkLayer_eq v h1, checkLayer_eq v h2]; exact hle
     · exact fun k hk => hk.elim (fun hk => hrows k hk) fun hk => (by subst hk; exact ⟨hr, hels⟩)
     · exact fun k hk => hk.elim (fun hk => hne k hk) fun hk => hk ▸ hc
   | @better c p' ts' hr hc hels hrec =>
@@ -935,7 +987,7 @@ theorem delete_makes_all [DecidableEq α] (d : DB α) (c : Combo α)
     Der S (fun k => d.C k ∧ k ≠ c) e := delete_keeps c h he
 
 /-- After any changes to a guild that was right: every treesize is right, every tree has the lowest
-layers any choice of parents could give, and no element is in its own tree -/
+layers any choice of parents could give, and no element that can be made is in its own tree -/
 theorem always_right [DecidableEq α] {a d : DB α} (ha : Ok S a) (h : Steps S a d) :
     (∀ e, d.E e → Count (Reach d.p e) (d.ts e)) ∧
     (∀ e, Der S d.C e → ∃ n, D S (fun c => d.C c ∧ c.els = d.p c.res) n e ∧
@@ -1172,8 +1224,12 @@ theorem always_right_recalc [DecidableEq α] {cs : List (Combo α)} {d : DB α} 
     (hne : ∀ c ∈ cs, c.els ≠ []) (hS : ∀ e, S e → E e)
     (hrows : ∀ c ∈ cs, E c.res ∧ ∀ x ∈ c.els, E x) (hcl : ∀ e, E e → ∀ x ∈ p e, E x)
     (hstart : ∀ e, S e → p e = []) (hsize : ∀ e, S e → ts e = 1)
-    (hs : Steps S ⟨E, (· ∈ cs), p', ts'⟩ d) : ∀ e, d.E e → Count (Reach d.p e) (d.ts e) :=
-  (always_right (tool_ok h hne hS hrows hcl hstart hsize) hs).1
+    (hs : Steps S ⟨E, (· ∈ cs), p', ts'⟩ d) :
+    (∀ e, d.E e → Count (Reach d.p e) (d.ts e)) ∧
+    (∀ e, Der S d.C e → ∃ n, D S (fun c => d.C c ∧ c.els = d.p c.res) n e ∧
+      ∀ (q : α → List α) m, D S (fun c => d.C c ∧ c.els = q c.res) m e → n ≤ m) ∧
+    (∀ e, Der S d.C e → ∀ x ∈ d.p e, ¬ Reach d.p x e) :=
+  always_right (tool_ok h hne hS hrows hcl hstart hsize) hs
 
 end Tree
 

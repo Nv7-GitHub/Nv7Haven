@@ -34,7 +34,7 @@ func (b *Base) CheckCombo(tx *sqlx.Tx, id int, els []int, guild string) (bool, e
 			(SELECT parents els, id FROM elements WHERE id=ANY($2) AND guild=$1)
 	 	UNION
 			(SELECT b.parents els, b.id id FROM elements b INNER JOIN parents p ON b.id=ANY(p.els) where guild=$1)
-	 	) SELECT id, els parents FROM parents`, guild, pq.Array(append([]int{id}, els...)))
+	 	) SELECT id, els parents FROM parents WHERE (SELECT result FROM combos WHERE guild=$1 AND combos.els=parents.els)=id`, guild, pq.Array(append([]int{id}, els...)))
 	if err != nil {
 		return false, err
 	}
@@ -43,7 +43,7 @@ func (b *Base) CheckCombo(tx *sqlx.Tx, id int, els []int, guild string) (bool, e
 		parents[el.ID] = el.Parents
 	}
 
-	// Get layers
+	// Get layers, elements that can't be made might have parents that aren't a combo so those aren't in tree
 	const noLayer = math.MaxInt32
 	layers := make(map[int32]int, len(tree))
 	var layer func(id int32) int
