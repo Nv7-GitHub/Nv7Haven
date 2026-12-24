@@ -20,7 +20,7 @@ func (q *Queries) DeleteQuery(c sevcord.Ctx, opts []any) {
 	}
 	// Check if used
 	var usedName string
-	err = q.db.QueryRow(`SELECT name FROM queries WHERE data->>'query'=$1 OR data->>'left'=$1 OR data->>'right'=$1 AND guild=$2`, name, c.Guild()).Scan(&usedName)
+	err = q.db.QueryRow(`SELECT name FROM queries WHERE (data->>'query'=$1 OR data->>'left'=$1 OR data->>'right'=$1) AND guild=$2`, name, c.Guild()).Scan(&usedName)
 	if err != nil && err != sql.ErrNoRows {
 		q.base.Error(c, err)
 		return

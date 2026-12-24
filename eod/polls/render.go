@@ -133,7 +133,7 @@ func (b *Polls) makePollEmbed(p *types.Poll) (sevcord.EmbedBuilder, error) {
 
 	case types.PollKindDelQuery:
 		var query types.Query
-		err := b.db.Get(&query, "SELECT * FROM queries WHERE name=$1", p.Data["query"].(string))
+		err := b.db.Get(&query, "SELECT * FROM queries WHERE name=$1 AND guild=$2", p.Data["query"].(string), p.Guild)
 		if err != nil {
 			return sevcord.NewEmbed(), err
 		}
@@ -255,7 +255,7 @@ func (b *Polls) makeQueryEmbed(p *types.Poll) (sevcord.EmbedBuilder, error) {
 	if p.Data["edit"].(bool) {
 		title = "Edit %s Query"
 		var oldquery types.Query
-		err := b.db.Get(&oldquery, "SELECT * FROM queries WHERE name=$1", p.Data["query"].(string))
+		err := b.db.Get(&oldquery, "SELECT * FROM queries WHERE name=$1 AND guild=$2", p.Data["query"].(string), p.Guild)
 		if err != nil {
 			return sevcord.NewEmbed(), err
 		}
