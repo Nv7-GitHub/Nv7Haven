@@ -77,11 +77,20 @@ func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
 		if err != nil {
 			return
 		}
-		col := 0
-		for _, parent := range parents {
-			col += parent.Color
+
+		// Calc color
+		counts := make(map[int]int)
+		for _, el := range els {
+			counts[el]++
 		}
-		col /= len(parents)
+		var r, g, b int
+		for _, parent := range parents {
+			cnt := counts[parent.ID]
+			r += (parent.Color >> 16 & 0xFF) * cnt
+			g += (parent.Color >> 8 & 0xFF) * cnt
+			b += (parent.Color & 0xFF) * cnt
+		}
+		col := (r/len(els))<<16 | (g/len(els))<<8 | b/len(els)
 
 		// Calc treesize
 		var treeSize int
