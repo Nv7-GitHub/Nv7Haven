@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
+	"github.com/Nv7-Github/Nv7Haven/eod/base"
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
 	"github.com/Nv7-Github/sevcord/v2"
 	"github.com/lib/pq"
@@ -34,10 +34,28 @@ func (e *Elements) Combine(c sevcord.Ctx, elemVals []string) {
 	c.Acknowledge()
 	e.base.IncrementCommandStat(c, "combine")
 
-	if len(elemVals) > types.MaxComboLength {
-		c.Respond(sevcord.NewMessage(fmt.Sprintf("You can only combine up to %d elements! "+types.RedCircle, types.MaxComboLength)))
-		return
+	// Expand multipliers & shortcuts
+	var elems []string
+	for _, v := range elemVals {
+		cnt, v, _ := base.SplitMultiplier(v)
+		if cnt < 1 {
+			c.Respond(sevcord.NewMessage("Invalid number of repeats! " + types.RedCircle))
+			return
+		}
+		if cnt > types.MaxComboLength-len(elems) {
+			c.Respond(sevcord.NewMessage(fmt.Sprintf("You can only combine up to %d elements! "+types.RedCircle, types.MaxComboLength)))
+			return
+		}
+		name, res := e.base.ResolveName(c, v)
+		if !res.Ok {
+			c.Respond(res.Response())
+			return
+		}
+		for i := 0; i < cnt; i++ {
+			elems = append(elems, name)
+		}
 	}
+	elemVals = elems
 	if len(elemVals) < 2 {
 		c.Respond(sevcord.NewMessage("You need to combine at least 2 elements! " + types.RedCircle))
 		return
@@ -68,56 +86,6 @@ func (e *Elements) Combine(c sevcord.Ctx, elemVals []string) {
 		_, exists := exist[strings.ToLower(v)]
 		if !exists && !slices.Contains(dontExist, "**"+v+"**") {
 			dontExist = append(dontExist, "**"+v+"**")
-		}
-	}
-
-	// Combine with IDs
-	removed := make(map[int]struct{}, 0) // Removed indices
-	for i, v := range dontExist {
-		// Check if number element
-		if strings.HasPrefix(v, "**#") && len(v) > 5 {
-			id, err := strconv.Atoi(strings.TrimSuffix(v[3:], "**"))
-			if err != nil {
-				continue
-			}
-			// Check if ok
-			var name string
-			err = e.db.QueryRow(`SELECT name FROM elements WHERE guild=$1 AND id=$2`, c.Guild(), id).Scan(&name)
-			if err != nil {
-				if err == sql.ErrNoRows {
-					continue
-				}
-				e.base.Error(c, err)
-				return
-			}
-			// Check if have
-			var cont bool
-			err = e.db.QueryRow(`SELECT id=ANY(SELECT UNNEST(inv) FROM inventories WHERE guild=$1 AND "user"=$2) FROM elements WHERE guild=$1 AND id=$3`, c.Guild(), c.Author().User.ID, id).Scan(&cont)
-			if err != nil {
-				continue
-			}
-
-			// Update
-			res = append(res, comboRes{
-				ID:   id,
-				Name: name,
-				Cont: cont,
-			})
-			removed[i] = struct{}{}
-			for j, val := range lowered {
-				if "**"+val+"**" == v {
-					lowered[j] = strings.ToLower(name)
-				}
-			}
-		}
-	}
-	if len(removed) > 0 {
-		oldDontExist := dontExist
-		dontExist = make([]string, 0, len(oldDontExist)-len(removed))
-		for i, v := range oldDontExist {
-			if _, exists := removed[i]; !exists {
-				dontExist = append(dontExist, v)
-			}
 		}
 	}
 

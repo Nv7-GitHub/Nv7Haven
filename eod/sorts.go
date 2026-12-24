@@ -19,6 +19,12 @@ func (b *Bot) getElementId(c sevcord.Ctx, val string) (int64, bool) {
 	if ok {
 		err = b.db.QueryRow("SELECT id FROM elements WHERE id=$1 AND guild=$2", strings.ToLower(strings.TrimLeft(strings.TrimSpace(val), "#")), c.Guild()).Scan(&id)
 	} else {
+		var res types.Resp
+		val, res = b.base.ResolveName(c, val)
+		if !res.Ok {
+			c.Respond(res.Response())
+			return 0, false
+		}
 		err = b.db.QueryRow("SELECT id FROM elements WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(strings.TrimSpace(val)), c.Guild()).Scan(&id)
 	}
 	if err != nil {
@@ -43,6 +49,12 @@ func (b *Bot) getElementIds(c sevcord.Ctx, vals []string) ([]int64, bool) {
 			numericIDs = append(numericIDs, id)
 			convert[fmt.Sprintf("#%d", id)] = fmt.Sprintf("#%d", id)
 		} else {
+			var res types.Resp
+			vals[i], res = b.base.ResolveName(c, vals[i])
+			if !res.Ok {
+				c.Respond(res.Response())
+				return nil, false
+			}
 			names = append(names, strings.TrimSpace(strings.ToLower(vals[i])))
 			convert[strings.TrimSpace(strings.ToLower(vals[i]))] = strings.TrimSpace(vals[i])
 		}

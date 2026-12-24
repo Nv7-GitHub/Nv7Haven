@@ -25,7 +25,7 @@ func (q *Queries) createCmd(c sevcord.Ctx, name string, kind types.QueryKind, da
 		if !ok {
 			return
 		}
-		_, exists = parents[name]
+		_, exists = parents[strings.ToLower(name)]
 		if exists {
 			c.Respond(sevcord.NewMessage("Recursive queries are not allowed! " + types.RedCircle))
 			return
@@ -108,7 +108,7 @@ func (q *Queries) CreateElementCmd(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 	// Check if element exists
 	var exists bool
-	err := q.db.Get(&exists, "SELECT EXISTS(SELECT 1 FROM elements WHERE id=$1)", opts[1].(int64))
+	err := q.db.Get(&exists, "SELECT EXISTS(SELECT 1 FROM elements WHERE id=$1 AND guild=$2)", opts[1].(int64), c.Guild())
 	if err != nil {
 		q.base.Error(c, err)
 		return
@@ -124,7 +124,7 @@ func (q *Queries) CreateCategoryCmd(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 	// Get name
 	var name string
-	err := q.db.Get(&name, "SELECT name FROM categories WHERE LOWER(name)=$1", strings.ToLower(opts[1].(string)))
+	err := q.db.Get(&name, "SELECT name FROM categories WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(opts[1].(string)), c.Guild())
 	if err != nil {
 		q.base.Error(c, err, "Category **"+opts[1].(string)+"** doesn't exist!")
 		return
@@ -136,7 +136,7 @@ func (q *Queries) CreateProductsCmd(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 	// Get name
 	var name string
-	err := q.db.Get(&name, "SELECT name FROM queries WHERE LOWER(name)=$1", strings.ToLower(opts[1].(string)))
+	err := q.db.Get(&name, "SELECT name FROM queries WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(opts[1].(string)), c.Guild())
 	if err != nil {
 		q.base.Error(c, err, "Query **"+opts[1].(string)+"** doesn't exist!")
 		return
@@ -148,7 +148,7 @@ func (q *Queries) CreateParentsCmd(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 	// Get name
 	var name string
-	err := q.db.Get(&name, "SELECT name FROM queries WHERE LOWER(name)=$1", strings.ToLower(opts[1].(string)))
+	err := q.db.Get(&name, "SELECT name FROM queries WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(opts[1].(string)), c.Guild())
 	if err != nil {
 		q.base.Error(c, err, "Query **"+opts[1].(string)+"** doesn't exist!")
 		return
@@ -165,7 +165,7 @@ func (q *Queries) CreateRegexCmd(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 	// Get name
 	var name string
-	err := q.db.Get(&name, "SELECT name FROM queries WHERE LOWER(name)=$1", strings.ToLower(opts[1].(string)))
+	err := q.db.Get(&name, "SELECT name FROM queries WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(opts[1].(string)), c.Guild())
 	if err != nil {
 		q.base.Error(c, err, "Query **"+opts[1].(string)+"** doesn't exist!")
 		return
@@ -271,20 +271,20 @@ func (q *Queries) CreateOperationCmd(c sevcord.Ctx, opts []any) {
 	if !ok {
 		return
 	}
-	if _, ok := parents[opts[0].(string)]; ok {
+	if _, ok := parents[strings.ToLower(opts[0].(string))]; ok {
 		c.Respond(sevcord.NewMessage("Cannot create a recursive query! " + types.RedCircle))
 		return
 	}
 
 	// Get names
 	var nameLeft string
-	err := q.db.Get(&nameLeft, "SELECT name FROM queries WHERE LOWER(name)=$1", strings.ToLower(opts[1].(string)))
+	err := q.db.Get(&nameLeft, "SELECT name FROM queries WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(opts[1].(string)), c.Guild())
 	if err != nil {
 		q.base.Error(c, err, "Query **"+opts[1].(string)+"** doesn't exist!")
 		return
 	}
 	var nameRight string
-	err = q.db.Get(&nameRight, "SELECT name FROM queries WHERE LOWER(name)=$1", strings.ToLower(opts[2].(string)))
+	err = q.db.Get(&nameRight, "SELECT name FROM queries WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(opts[2].(string)), c.Guild())
 	if err != nil {
 		q.base.Error(c, err, "Query **"+opts[2].(string)+"** doesn't exist!")
 		return

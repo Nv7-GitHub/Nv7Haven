@@ -2,6 +2,7 @@ package base
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
@@ -102,6 +103,20 @@ var charReplace = map[rune]rune{
 }
 
 const MaxNameLength = 240
+
+// SplitMultiplier splits a multiplier & element (ex. *5 air)
+func SplitMultiplier(val string) (int, string, bool) {
+	val = strings.TrimSpace(val)
+	parts := strings.SplitN(val, " ", 2)
+	if !strings.HasPrefix(val, "*") || len(parts) < 2 {
+		return 1, val, false
+	}
+	cnt, err := strconv.Atoi(parts[0][1:])
+	if err != nil {
+		return 1, val, false
+	}
+	return cnt, strings.TrimSpace(parts[1]), true
+}
 
 // CheckName checks the validity of a name & returns a cleaned up version + error
 func CheckName(name string) (string, types.Resp) {

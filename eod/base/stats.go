@@ -86,10 +86,6 @@ func (b *Base) SaveStats() {
 		var comboCnt int
 		var userCnt int
 		var serverCnt int
-		var commandStatsRaw []struct {
-			Command string `db:"command"`
-			Count   int    `db:"count"`
-		}
 
 		// Select
 		err := b.db.QueryRow(`SELECT
@@ -103,16 +99,6 @@ func (b *Base) SaveStats() {
 		if err != nil {
 			fmt.Println(err)
 		}
-		err = b.db.Select(&commandStatsRaw, "SELECT command, count FROM command_stats")
-		if err != nil {
-			fmt.Println(err)
-		}
-
-		// Create command stats
-		commandStats := make(map[string]int)
-		for _, v := range commandStatsRaw {
-			commandStats[v.Command] += v.Count
-		}
 
 		// Insert
 		_, err = b.db.Exec("INSERT INTO stats VALUES ($1, $2, $3, $4, $5, $6, $7)", time.Now(), elemCnt, comboCnt, userCnt, found, categorized, serverCnt)
@@ -120,12 +106,10 @@ func (b *Base) SaveStats() {
 			fmt.Println(err)
 		}
 
-		// Save command stats
-		for k, v := range commandStats {
-			_, err = b.db.Exec("INSERT INTO command_stats VALUES ($1, $2, $3)", time.Now(), k, v)
-			if err != nil {
-				fmt.Println(err)
-			}
+		// Save command stats, all need to have the same time
+		_, err = b.db.Exec("INSERT INTO stats_commands SELECT $1, command, SUM(count) FROM command_stats GROUP BY command", time.Now())
+		if err != nil {
+			fmt.Println(err)
 		}
 	}
 }

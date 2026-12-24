@@ -253,6 +253,7 @@ type Category struct {
 type CombCache struct {
 	Elements []int
 	Result   int
+	Last     int // Last element made, kept when a combo has no result
 }
 
 // Consts

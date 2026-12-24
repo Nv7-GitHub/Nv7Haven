@@ -9,8 +9,12 @@ import (
 )
 
 func (e *Elements) Autocomplete(c sevcord.Ctx, val any) []sevcord.Choice {
+	name, ok := e.base.ResolveName(c, val.(string))
+	if !ok.Ok {
+		return nil
+	}
 	var res []types.Element
-	err := e.db.Select(&res, "SELECT id, name FROM elements WHERE guild=$1 AND name ILIKE $2 || '%' ORDER BY similarity(name, $2) DESC, id LIMIT 25", c.Guild(), val.(string))
+	err := e.db.Select(&res, "SELECT id, name FROM elements WHERE guild=$1 AND name ILIKE $2 || '%' ORDER BY similarity(name, $2) DESC, id LIMIT 25", c.Guild(), name)
 	if err != nil {
 		log.Println("autocomplete error", err)
 		return nil

@@ -3,6 +3,8 @@ package base
 import (
 	"database/sql"
 	"log"
+	"strconv"
+	"strings"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
 	"github.com/Nv7-Github/sevcord/v2"
@@ -77,4 +79,50 @@ func (b *Base) GetName(guild string, elem int) (string, error) {
 	var name string
 	err := b.db.QueryRow("SELECT name FROM elements WHERE id=$1 AND guild=$2", elem, guild).Scan(&name)
 	return name, err
+}
+
+func (b *Base) ResolveName(c sevcord.Ctx, val string) (string, types.Resp) {
+	// Check if shortcut
+	short := strings.ToLower(strings.TrimSpace(val))
+	if !strings.HasPrefix(short, "#") {
+		return val, types.Ok()
+	}
+
+	// Get name
+	var name string
+	var err error
+	switch short {
+	case "#last":
+		comb, res := b.GetCombCache(c)
+		if !res.Ok {
+			return "", res
+		}
+		if comb.Last == 0 {
+			return "", types.Fail("You haven't combined anything!")
+		}
+		name, err = b.GetName(c.Guild(), comb.Last)
+
+	case "#rand", "#random":
+		err = b.db.QueryRow(`SELECT name FROM elements WHERE guild=$1 ORDER BY RANDOM() LIMIT 1`, c.Guild()).Scan(&name)
+
+	case "#randinv", "#randominv":
+		err = b.db.QueryRow(`SELECT name FROM elements WHERE guild=$1 AND id=ANY(SELECT UNNEST(inv) FROM inventories WHERE guild=$1 AND "user"=$2) ORDER BY RANDOM() LIMIT 1`, c.Guild(), c.Author().User.ID).Scan(&name)
+		if err == sql.ErrNoRows {
+			return "", types.Fail("Your inventory is empty!")
+		}
+
+	default: // Number element
+		id, convErr := strconv.ParseInt(short[1:], 10, 32)
+		if convErr != nil {
+			return val, types.Ok()
+		}
+		name, err = b.GetName(c.Guild(), int(id))
+		if err == sql.ErrNoRows {
+			return val, types.Ok()
+		}
+	}
+	if err != nil {
+		return "", types.Error(err)
+	}
+	return name, types.Ok()
 }
