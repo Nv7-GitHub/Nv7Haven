@@ -2,6 +2,7 @@ package queries
 
 import (
 	"log"
+	"strings"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
 	"github.com/Nv7-Github/sevcord/v2"
@@ -22,7 +23,7 @@ func (q *Queries) Autocomplete(ctx sevcord.Ctx, val any) []sevcord.Choice {
 }
 
 func (q *Queries) queryParents(c sevcord.Ctx, name string, res map[string]struct{}) bool {
-	_, exists := res[name]
+	_, exists := res[strings.ToLower(name)]
 	if exists {
 		return true
 	}
@@ -30,7 +31,7 @@ func (q *Queries) queryParents(c sevcord.Ctx, name string, res map[string]struct
 	if !ok {
 		return false
 	}
-	res[qu.Name] = struct{}{}
+	res[strings.ToLower(qu.Name)] = struct{}{}
 	switch qu.Kind {
 	case types.QueryKindProducts, types.QueryKindParents, types.QueryKindRegex:
 		return q.queryParents(c, qu.Data["query"].(string), res)

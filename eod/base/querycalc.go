@@ -1,6 +1,7 @@
 package base
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
@@ -29,6 +30,18 @@ var comparisonFieldMap = map[string]string{
 }
 
 func (b *Base) CalcQuery(ctx sevcord.Ctx, name string) (*types.Query, bool) {
+	return b.calcQuery(ctx, name, nil)
+}
+
+func (b *Base) calcQuery(ctx sevcord.Ctx, name string, parents []string) (*types.Query, bool) {
+	// Check if recursive
+	if slices.Contains(parents, strings.ToLower(name)) {
+		ctx.Acknowledge()
+		ctx.Respond(sevcord.NewMessage("Query **" + name + "** is recursive! " + types.RedCircle))
+		return nil, false
+	}
+	parents = append(parents, strings.ToLower(name))
+
 	// Get
 	var query = &types.Query{}
 	err := b.db.Get(query, "SELECT * FROM queries WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(name), ctx.Guild())
@@ -54,7 +67,7 @@ func (b *Base) CalcQuery(ctx sevcord.Ctx, name string) (*types.Query, bool) {
 
 	case types.QueryKindProducts:
 		// Get query elems
-		parent, ok := b.CalcQuery(ctx, query.Data["query"].(string))
+		parent, ok := b.calcQuery(ctx, query.Data["query"].(string), parents)
 		if !ok {
 			return nil, false
 		}
@@ -67,7 +80,7 @@ func (b *Base) CalcQuery(ctx sevcord.Ctx, name string) (*types.Query, bool) {
 
 	case types.QueryKindParents:
 		// Get query elems
-		parent, ok := b.CalcQuery(ctx, query.Data["query"].(string))
+		parent, ok := b.calcQuery(ctx, query.Data["query"].(string), parents)
 		if !ok {
 			return nil, false
 		}
@@ -110,7 +123,11 @@ func (b *Base) CalcQuery(ctx sevcord.Ctx, name string) (*types.Query, bool) {
 		if err != nil || parent.Kind == types.QueryKindElements {
 			err = b.db.Select(&query.Elements, `SELECT id FROM elements WHERE guild=$1 AND name ~ $2`, ctx.Guild(), query.Data["regex"].(string))
 		} else {
-			parent, _ = b.CalcQuery(ctx, parent.Name)
+			var ok bool
+			parent, ok = b.calcQuery(ctx, parent.Name, parents)
+			if !ok {
+				return nil, false
+			}
 			err = b.db.Select(&query.Elements, `SELECT id FROM elements WHERE guild=$1 AND name ~ $2 AND id=ANY($3)`, ctx.Guild(), query.Data["regex"].(string), pq.Array(parent.Elements))
 		}
 
@@ -140,11 +157,11 @@ func (b *Base) CalcQuery(ctx sevcord.Ctx, name string) (*types.Query, bool) {
 
 	case types.QueryKindOperation:
 		// Get elems
-		left, ok := b.CalcQuery(ctx, query.Data["left"].(string))
+		left, ok := b.calcQuery(ctx, query.Data["left"].(string), parents)
 		if !ok {
 			return nil, false
 		}
-		right, ok := b.CalcQuery(ctx, query.Data["right"].(string))
+		right, ok := b.calcQuery(ctx, query.Data["right"].(string), parents)
 		if !ok {
 			return nil, false
 		}

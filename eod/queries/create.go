@@ -25,7 +25,7 @@ func (q *Queries) createCmd(c sevcord.Ctx, name string, kind types.QueryKind, da
 		if !ok {
 			return
 		}
-		_, exists = parents[name]
+		_, exists = parents[strings.ToLower(name)]
 		if exists {
 			c.Respond(sevcord.NewMessage("Recursive queries are not allowed! " + types.RedCircle))
 			return
@@ -271,7 +271,7 @@ func (q *Queries) CreateOperationCmd(c sevcord.Ctx, opts []any) {
 	if !ok {
 		return
 	}
-	if _, ok := parents[opts[0].(string)]; ok {
+	if _, ok := parents[strings.ToLower(opts[0].(string))]; ok {
 		c.Respond(sevcord.NewMessage("Cannot create a recursive query! " + types.RedCircle))
 		return
 	}
