@@ -22,3 +22,4 @@ Go Discord bot (`eod/`) + web backend. Prefer the smallest change that works.
 ## Reviewing a PR
 - Read the PR body and check the diff against it: what it claims but doesn't do, and what it promises but omits. Quote the description line and the code that contradicts it.
 - Say when the diff does more than the body describes.
+- Check SQL performance: count the queries each changed path runs vs. main and report both numbers. `messageHandler` and `Combine` matter most. Flag queries that run on every message, queries in loops, and full scans/sorts (`ORDER BY RANDOM()` without `LIMIT`).
