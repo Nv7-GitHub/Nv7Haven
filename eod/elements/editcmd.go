@@ -25,7 +25,17 @@ func (e *Elements) editNewsMessage(c sevcord.Ctx, message string) {
 
 func (e *Elements) editCmd(c sevcord.Ctx, opts []any, field string, name ...string) {
 	c.Acknowledge()
-	_, err := e.db.Exec("UPDATE elements SET "+field+"=$3 WHERE id=$1 AND guild=$2", opts[0].(int64), c.Guild(), opts[1])
+
+	// Get creator
+	var creator string
+	err := e.db.QueryRow("SELECT creator FROM elements WHERE id=$1 AND guild=$2", opts[0].(int64), c.Guild()).Scan(&creator)
+	if err != nil {
+		e.base.Error(c, err)
+		return
+	}
+
+	// Update
+	_, err = e.db.Exec("UPDATE elements SET "+field+"=$3 WHERE id=$1 AND guild=$2", opts[0].(int64), c.Guild(), opts[1])
 	if err != nil {
 		e.base.Error(c, err)
 		return
@@ -41,7 +51,7 @@ func (e *Elements) editCmd(c sevcord.Ctx, opts []any, field string, name ...stri
 		return
 	}
 	c.Respond(sevcord.NewMessage("Successfully edited element " + nameV + "! ✅"))
-	e.editNewsMessage(c, fmt.Sprintf("Edited Element %s - **%s** (By <@%s>) - Element **#%d** ", util.Capitalize(nameV), nameE, c.Author().User.ID, opts[0].(int64)))
+	e.editNewsMessage(c, fmt.Sprintf("Edited Element %s - **%s** (By <@%s>) (element by <@%s>) - Element **#%d** ", util.Capitalize(nameV), nameE, c.Author().User.ID, creator, opts[0].(int64)))
 }
 
 func (e *Elements) EditElementNameCmd(c sevcord.Ctx, opts []any) {
