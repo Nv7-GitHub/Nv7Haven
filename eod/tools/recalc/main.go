@@ -92,16 +92,17 @@ func AverageTreeSize(els []Element) {
 	lastTime = time.Now()
 }
 
-func CalcTreeSize(el int32, els []Element, done map[int32]struct{}) {
-	_, exists := done[el]
-	if exists {
-		return
+// done[id] == run means already counted in this run
+func CalcTreeSize(el int32, els []Element, inds []int32, done []int32, run int32) int {
+	if done[el] == run {
+		return 0
 	}
-	elem := els[el-1]
-	for _, par := range elem.Parents {
-		CalcTreeSize(par, els, done)
+	done[el] = run
+	size := 1
+	for _, par := range els[inds[el]].Parents {
+		size += CalcTreeSize(par, els, inds, done, run)
 	}
-	done[el] = struct{}{}
+	return size
 }
 
 func RecalcGuild(guild string, db *sqlx.DB) {
@@ -126,17 +127,25 @@ func RecalcGuild(guild string, db *sqlx.DB) {
 	// Calc some stats
 	AverageTreeSize(elements)
 
-	// Recalc
+	// Index by ID (IDs can start at 0 or have gaps)
+	inds := make([]int32, elements[len(elements)-1].ID+1)
+	for i, el := range elements {
+		inds[el.ID] = int32(i)
+	}
+	counted := make([]int32, len(inds))
+	run := int32(0)
 
+	// Recalc
 	changed := -1
 	for changed != 0 {
 		changed = 0
 
 		var elemdone []int32
+		best := make(map[int32]int) // Smallest tree size in this layer
 		// Loop through combos
 		for i, comb := range combos {
 			// Check if done
-			if comb.Done {
+			if comb.Done || len(comb.Els) == 0 {
 				continue
 			}
 			_, exists := done[comb.Result]
@@ -158,18 +167,26 @@ func RecalcGuild(guild string, db *sqlx.DB) {
 				continue
 			}
 
-			// Update
-			el := elements[comb.Result-1]
-			if el.ID != comb.Result {
-				fmt.Fprintf(os.Stderr, "FAILED UPDATE: %s\n", guild)
-				return
+			// Check if smallest tree in this layer
+			run++
+			size := 1
+			for _, elem := range comb.Els {
+				size += CalcTreeSize(elem, elements, inds, counted, run)
 			}
-			el.Parents = comb.Els
-			elements[comb.Result-1] = el
+			prev, exists := best[comb.Result]
+			if exists && size >= prev {
+				continue
+			}
+			best[comb.Result] = size
+
+			// Update
+			elements[inds[comb.Result]].Parents = comb.Els
+			elements[inds[comb.Result]].TreeSize = size
 
 			// Add to donelist
-			elemdone = append(elemdone, comb.Result)
-
+			if !exists {
+				elemdone = append(elemdone, comb.Result)
+			}
 		}
 		// Update done
 		for i := 0; i < len(elemdone); i++ {
@@ -181,12 +198,12 @@ func RecalcGuild(guild string, db *sqlx.DB) {
 
 	// Recalc tree size
 	for i, el := range elements {
-		if i < 4 {
+		_, exists := done[el.ID]
+		if exists { // Already calculated
 			continue
 		}
-		done := make(map[int32]struct{}, el.TreeSize)
-		CalcTreeSize(el.ID, elements, done)
-		elements[i].TreeSize = len(done)
+		run++
+		elements[i].TreeSize = CalcTreeSize(el.ID, elements, inds, counted, run)
 	}
 	TimingPrint("Recalculated tree size")
 
