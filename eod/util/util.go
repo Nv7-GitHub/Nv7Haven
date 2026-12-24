@@ -18,3 +18,11 @@ func Min[T ordered](a, b T) T {
 	}
 	return b
 }
+
+func Shorten(s string, length int) string {
+	v := []rune(s)
+	if len(v) <= length {
+		return s
+	}
+	return string(v[:length-1]) + "…"
+}

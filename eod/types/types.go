@@ -82,6 +82,8 @@ type ServerMem struct {
 
 	CommandStatsTODO    map[string]int
 	CommandStatsTODOCnt int
+
+	CreateLock sync.Mutex // Held while changing combos & trees
 }
 
 // Polls

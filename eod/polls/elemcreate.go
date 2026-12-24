@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/types"
@@ -14,11 +13,10 @@ import (
 	"github.com/lib/pq"
 )
 
-var createlock = &sync.Mutex{}
-
 func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
-	createlock.Lock()
-	defer createlock.Unlock()
+	lock := e.base.CreateLock(p.Guild)
+	lock.Lock()
+	defer lock.Unlock()
 
 	els := util.Map(p.Data["els"].([]any), func(a any) int { return int(a.(float64)) })
 	_, exists := p.Data["result"].(float64)
@@ -54,8 +52,7 @@ func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
 	}
 	defer func() {
 		if err != nil && tx != nil {
-			err = tx.Rollback()
-			return
+			tx.Rollback()
 		}
 	}()
 
@@ -63,6 +60,7 @@ func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
 	var id int
 	var combid int // ID of combo if elem exists for news
 	var name string
+	var better bool // If combo is better than current parents
 	if !exists {
 		// Get id
 		err = tx.QueryRow(`SELECT MAX(id) FROM elements WHERE guild=$1`, p.Guild).Scan(&id)
@@ -133,25 +131,15 @@ func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
 		combid++
 
 		// Get name
-		var currtreesize int
-		err = tx.QueryRow(`SELECT name, treesize FROM elements WHERE id=$1 AND guild=$2`, id, p.Guild).Scan(&name, &currtreesize)
+		err = tx.QueryRow(`SELECT name FROM elements WHERE id=$1 AND guild=$2`, id, p.Guild).Scan(&name)
 		if err != nil {
 			return
 		}
 
-		// Check if need to update parents
-		var treesize int
-		var loop bool
-		treesize, loop, err = e.base.TreeSize(tx, id, els, p.Guild)
+		// Check if need to update trees
+		better, err = e.base.CheckCombo(tx, id, els, p.Guild)
 		if err != nil {
 			return
-		}
-		if !loop && treesize < currtreesize {
-			// Update parents
-			_, err = tx.Exec(`UPDATE elements SET parents=$1, treesize=$2 WHERE id=$3 AND guild=$4`, pq.Array(els), treesize, id, p.Guild)
-			if err != nil {
-				return
-			}
 		}
 	}
 
@@ -159,6 +147,14 @@ func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
 	_, err = tx.Exec(`INSERT INTO combos (guild, els, result, createdon) VALUES ($1, $2, $3, $4)`, p.Guild, pq.Array(els), id, time.Now())
 	if err != nil {
 		return
+	}
+
+	// Update trees
+	if better {
+		_, err = e.base.RecalcTree(tx, id, p.Guild)
+		if err != nil {
+			return
+		}
 	}
 
 	// Commit
