@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -78,30 +77,21 @@ func (e *Polls) elemCreate(p *types.Poll, news func(string)) (err error) {
 		if err != nil {
 			return
 		}
-		col := 0
-		colr := 0
-		colg := 0
-		colb := 0
 
-		countmap := make(map[int]int)
+		// Calc color
+		counts := make(map[int]int)
+		for _, el := range els {
+			counts[el]++
+		}
+		var r, g, b int
 		for _, parent := range parents {
-			countmap[parent.ID] = 0
+			cnt := counts[parent.ID]
+			r += (parent.Color >> 16 & 0xFF) * cnt
+			g += (parent.Color >> 8 & 0xFF) * cnt
+			b += (parent.Color & 0xFF) * cnt
 		}
-		for index := range els {
-			countmap[els[index]]++
-		}
+		col := (r/len(els))<<16 | (g/len(els))<<8 | b/len(els)
 
-		for _, parent := range parents {
-			r, g, b := util.HexToRGB(util.FormatHex(parent.Color))
-			colr += r * countmap[parent.ID]
-			colg += g * countmap[parent.ID]
-			colb += b * countmap[parent.ID]
-		}
-		colr /= len(els)
-		colg /= len(els)
-		colb /= len(els)
-		col64, _ := strconv.ParseInt(strings.Trim(util.RGBToHex(colr, colg, colb), "#"), 16, 64)
-		col = int(col64)
 		// Calc treesize
 		var treeSize int
 		err = tx.QueryRow(`WITH RECURSIVE parents(els, id) AS (
