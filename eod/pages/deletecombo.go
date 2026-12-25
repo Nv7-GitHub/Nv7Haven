@@ -77,7 +77,8 @@ func (p *Pages) DeleteComboHandler(c sevcord.Ctx, params string) {
 			p.base.Error(c, err)
 			return
 		}
-		sel.Option(sevcord.NewSelectOption(util.Shorten(fmt.Sprintf("%d. %s", i+1, name), maxOptionLength), "", fmt.Sprintf("%x", md5.Sum([]byte(val.(string))))))
+		sel.Option(sevcord.NewSelectOption(util.Shorten(fmt.Sprintf("%d. %s", i+1, name), maxOptionLength), "", fmt.Sprintf("%x", md5.Sum([]byte(val.(string))))).
+			WithEmoji(sevcord.ComponentEmojiDefault([]rune("🗑️")[0]))) // Needs emoji, discordgo sends an empty one otherwise
 	}
 	for i := start; i < end; i++ {
 		if !deletable[i] {
