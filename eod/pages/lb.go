@@ -120,16 +120,20 @@ func (p *Pages) LbHandler(c sevcord.Ctx, params string) {
 	}
 
 	// Create description
+	pov := "*You*"
+	if parts[1] != c.Author().User.ID {
+		pov = "*Them*"
+	}
 	description := &strings.Builder{}
 	for i, v := range res {
 		youTxt := ""
 		if v.User == parts[1] {
-			youTxt = " *You*"
+			youTxt = " " + pov
 		}
 		fmt.Fprintf(description, "%d\\. <@%s>%s - %s\n", i+1+length*page, v.User, youTxt, humanize.Comma(int64(v.Cnt)))
 	}
 	if !contains {
-		fmt.Fprintf(description, "\n%d\\. <@%s> *You* - %s", pos+1, parts[1], humanize.Comma(int64(usercnt)))
+		fmt.Fprintf(description, "\n%d\\. <@%s> %s - %s", pos+1, parts[1], pov, humanize.Comma(int64(usercnt)))
 	}
 
 	// Respond
