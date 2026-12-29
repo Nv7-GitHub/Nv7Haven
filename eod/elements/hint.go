@@ -216,17 +216,16 @@ func (e *Elements) HintName(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 	el := -1
 	if opts[0] != nil {
-		val, res := e.base.ResolveName(c, opts[0].(string))
+		elem, res := e.base.ResolveName(c, opts[0].(string))
 		if !res.Ok {
 			c.Respond(res.Response())
 			return
 		}
-		err := e.db.QueryRow("SELECT id FROM elements WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(strings.TrimSpace(val)), c.Guild()).Scan(&el)
-		if err != nil {
-			e.base.Error(c, err, "Element **"+val+"** doesn't exist!")
+		if elem.ID == -1 {
+			c.Respond(sevcord.NewMessage("Element **" + elem.Name + "** doesn't exist! " + types.RedCircle))
 			return
 		}
-
+		el = elem.ID
 	}
 	query := ""
 	if opts[1] != nil {

@@ -1,7 +1,6 @@
 package elements
 
 import (
-	"database/sql"
 	"strings"
 
 	"github.com/Nv7-Github/Nv7Haven/eod/base"
@@ -14,13 +13,13 @@ import (
 func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 	c.Acknowledge()
 
-	// Shortcuts
-	val, ok := e.base.ResolveName(c, opts[0].(string))
-	if !ok.Ok {
-		c.Respond(ok.Response())
+	// Check if result exists already
+	elem, res := e.base.ResolveName(c, opts[0].(string))
+	if !res.Ok {
+		c.Respond(res.Response())
 		return
 	}
-	opts[0] = val
+	opts[0] = elem.Name
 
 	// Autocapitalization
 	autocap := false
@@ -34,19 +33,6 @@ func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 		opts[0] = util.Capitalize(opts[0].(string))
 	}
 
-	// Check if result exists already
-	var id int
-	var name string
-	err := e.db.QueryRow(`SELECT id, name FROM elements WHERE guild=$1 AND LOWER(name)=$2`, c.Guild(), strings.ToLower(opts[0].(string))).Scan(&id, &name)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			id = -1
-		} else {
-			e.base.Error(c, err)
-			return
-		}
-	}
-
 	// Get els
 	v, res := e.base.GetCombCache(c)
 	if !res.Ok {
@@ -56,7 +42,7 @@ func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 
 	// Check if combo has result
 	var exists bool
-	err = e.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM combos WHERE guild=$1 AND els=$2)`, c.Guild(), pq.Array(v.Elements)).Scan(&exists)
+	err := e.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM combos WHERE guild=$1 AND els=$2)`, c.Guild(), pq.Array(v.Elements)).Scan(&exists)
 	if err != nil {
 		e.base.Error(c, err)
 		return
@@ -68,7 +54,7 @@ func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 
 	// Get res
 	var idV any
-	if id == -1 {
+	if elem.ID == -1 {
 		idV = opts[0].(string)
 
 		// Check if valid
@@ -84,7 +70,7 @@ func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 			return
 		}
 	} else {
-		idV = float64(id)
+		idV = float64(elem.ID)
 	}
 
 	// Create suggestion
@@ -110,13 +96,13 @@ func (e *Elements) Suggest(c sevcord.Ctx, opts []any) {
 	text.WriteString("Suggested **")
 	text.WriteString(strings.Join(names, " + "))
 	text.WriteString(" = ")
-	if id != -1 {
-		text.WriteString(name)
+	if elem.ID != -1 {
+		text.WriteString(elem.Name)
 	} else {
 		text.WriteString(opts[0].(string))
 	}
 	text.WriteString("** ")
-	if id != -1 {
+	if elem.ID != -1 {
 		text.WriteString("🌟")
 	} else {
 		text.WriteString("✨")

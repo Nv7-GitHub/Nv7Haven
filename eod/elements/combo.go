@@ -24,70 +24,54 @@ func makeListResp(start, join, end string, vals []string) string {
 	return ""
 }
 
-type comboRes struct {
-	ID   int    `db:"id"`
-	Name string `db:"name"`
-	Cont bool   `db:"cont"`
-}
-
 func (e *Elements) Combine(c sevcord.Ctx, elemVals []string) {
 	c.Acknowledge()
 	e.base.IncrementCommandStat(c, "combine")
 
-	// Expand multipliers & shortcuts
-	var elems []string
-	for _, v := range elemVals {
-		cnt, v, _ := base.SplitMultiplier(v)
-		if cnt < 1 {
+	// Get multipliers
+	total := 0
+	vals := make([]string, len(elemVals))
+	cnts := make([]int, len(elemVals))
+	for i, v := range elemVals {
+		cnts[i], vals[i], _ = base.SplitMultiplier(v)
+		if cnts[i] < 1 {
 			c.Respond(sevcord.NewMessage("Invalid number of repeats! " + types.RedCircle))
 			return
 		}
-		if cnt > types.MaxComboLength-len(elems) {
+		if cnts[i] > types.MaxComboLength-total {
 			c.Respond(sevcord.NewMessage(fmt.Sprintf("You can only combine up to %d elements! "+types.RedCircle, types.MaxComboLength)))
 			return
 		}
-		name, res := e.base.ResolveName(c, v)
-		if !res.Ok {
-			c.Respond(res.Response())
-			return
-		}
-		for i := 0; i < cnt; i++ {
-			elems = append(elems, name)
-		}
+		total += cnts[i]
 	}
-	elemVals = elems
-	if len(elemVals) < 2 {
+	if total < 2 {
 		c.Respond(sevcord.NewMessage("You need to combine at least 2 elements! " + types.RedCircle))
 		return
 	}
 
-	// Cleanup
-	lowered := make([]string, len(elemVals))
-	for i, v := range elemVals {
-		elemVals[i] = strings.TrimSpace(v)
-		lowered[i] = strings.ToLower(elemVals[i])
-	}
-
-	// Get status of everything (exists, whether you have it, etc.)
-	var res []comboRes
-	err := e.db.Select(&res, `SELECT id, name, id=ANY(SELECT UNNEST(inv) FROM inventories WHERE guild=$1 AND "user"=$2) cont FROM elements WHERE guild=$1 AND LOWER(name)=ANY($3)`, c.Guild(), c.Author().User.ID, pq.Array(lowered))
-	if err != nil {
-		e.base.Error(c, err)
+	// Get elements
+	elems, res := e.base.ResolveNames(c, vals)
+	if !res.Ok {
+		c.Respond(res.Response())
 		return
 	}
-
-	// See what elements don't exist
-	exist := make(map[string]struct{}, len(res))
-	for _, v := range res {
-		exist[strings.ToLower(v.Name)] = struct{}{}
-	}
+	items := make([]int, 0, total)
 	dontExist := make([]string, 0)
-	for _, v := range elemVals {
-		_, exists := exist[strings.ToLower(v)]
-		if !exists && !slices.Contains(dontExist, "**"+v+"**") {
-			dontExist = append(dontExist, "**"+v+"**")
+	dontHave := make([]string, 0)
+	for i, v := range elems {
+		name := "**" + v.Name + "**"
+		if v.ID == -1 {
+			if !slices.Contains(dontExist, name) {
+				dontExist = append(dontExist, name)
+			}
+		} else if !v.Cont && !slices.Contains(dontHave, name) {
+			dontHave = append(dontHave, name)
+		}
+		for j := 0; j < cnts[i]; j++ {
+			items = append(items, v.ID)
 		}
 	}
+	sort.Ints(items)
 
 	if len(dontExist) == 1 {
 		c.Respond(sevcord.NewMessage(fmt.Sprintf("Element %s doesn't exist! %s", dontExist[0], types.RedCircle)))
@@ -97,13 +81,6 @@ func (e *Elements) Combine(c sevcord.Ctx, elemVals []string) {
 		return
 	}
 
-	// See what elements you don't have
-	dontHave := make([]string, 0)
-	for _, v := range res {
-		if !v.Cont {
-			dontHave = append(dontHave, "**"+v.Name+"**")
-		}
-	}
 	if len(dontHave) == 1 {
 		c.Respond(sevcord.NewMessage(fmt.Sprintf("You don't have **%s**! %s", dontHave[0], types.RedCircle)))
 		return
@@ -112,23 +89,12 @@ func (e *Elements) Combine(c sevcord.Ctx, elemVals []string) {
 		return
 	}
 
-	// Get items
-	nameMap := make(map[string]int, len(res))
-	for _, v := range res {
-		nameMap[strings.ToLower(v.Name)] = v.ID
-	}
-	items := make([]int, len(lowered))
-	for i, v := range lowered {
-		items[i] = nameMap[v]
-	}
-	sort.Ints(items)
-
 	// Save combcache
 	e.base.SaveCombCache(c, types.CombCache{Elements: items, Result: -1})
 
 	// Query
 	var result int
-	err = e.db.QueryRow(`SELECT result FROM combos WHERE guild=$1 AND els=$2`, c.Guild(), pq.Array(items)).Scan(&result)
+	err := e.db.QueryRow(`SELECT result FROM combos WHERE guild=$1 AND els=$2`, c.Guild(), pq.Array(items)).Scan(&result)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			c.Respond(sevcord.NewMessage(fmt.Sprintf("That combination doesn't exist! %s\n\tSuggest a result using </suggest:%s>", types.RedCircle, suggestCmdId)))

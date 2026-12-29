@@ -86,18 +86,17 @@ func (e *Elements) SignCmd(c sevcord.Ctx, opts []any) {
 func (e *Elements) MsgSignCmd(c sevcord.Ctx, elem string, mark string) {
 	c.Acknowledge()
 
-	elem, ok := e.base.ResolveName(c, elem)
+	el, ok := e.base.ResolveName(c, elem)
 	if !ok.Ok {
 		c.Respond(ok.Response())
 		return
 	}
 	var name string
 	var old string
-	var id int
-	err := e.db.QueryRow("SELECT id, name, comment FROM elements WHERE LOWER(name)=$1 AND guild=$2", strings.ToLower(elem), c.Guild()).Scan(&id, &name, &old)
+	err := e.db.QueryRow("SELECT name, comment FROM elements WHERE id=$1 AND guild=$2", el.ID, c.Guild()).Scan(&name, &old)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			c.Respond(sevcord.NewMessage("Element **" + elem + "** doesn't exist! " + types.RedCircle))
+			c.Respond(sevcord.NewMessage("Element **" + el.Name + "** doesn't exist! " + types.RedCircle))
 			return
 		} else {
 			e.base.Error(c, err)
@@ -109,7 +108,7 @@ func (e *Elements) MsgSignCmd(c sevcord.Ctx, elem string, mark string) {
 	res := e.polls.CreatePoll(c, &types.Poll{
 		Kind: types.PollKindComment,
 		Data: types.PgData{
-			"elem": float64(id),
+			"elem": float64(el.ID),
 			"new":  mark,
 			"old":  old,
 		},
